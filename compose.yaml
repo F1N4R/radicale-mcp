@@ -2,11 +2,41 @@ name: radicale-mcp
 services:
   mcp:
     build: .
-    stdin_open: true
-    env_file: .env
+    restart: unless-stopped
+    environment:
+      MCP_TRANSPORT: streamable-http
+      RADICALE_URL: ${RADICALE_URL:?}
+      RADICALE_USERNAME: ${RADICALE_USERNAME:?}
+      RADICALE_PASSWORD: ${RADICALE_PASSWORD:?}
+      CALENDAR_ALLOWLIST: ${CALENDAR_ALLOWLIST:?}
+      ENABLE_WRITE: ${ENABLE_WRITE:-false}
+      ENABLE_DELETE: ${ENABLE_DELETE:-false}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000), 2).close()"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
     read_only: true
     tmpfs:
       - /tmp:size=16m,noexec,nosuid
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+
+  tunnel:
+    profiles: [tunnel]
+    image: ghcr.io/openai/tunnel-client:latest
+    network_mode: service:mcp
+    depends_on:
+      mcp:
+        condition: service_healthy
+    restart: unless-stopped
+    environment:
+      CONTROL_PLANE_API_KEY: ${RADICALE_TUNNEL_KEY:-}
+      CONTROL_PLANE_TUNNEL_ID: ${RADICALE_TUNNEL_ID:-}
+      MCP_SERVER_URL: http://127.0.0.1:8000/mcp
+      HEALTH_LISTEN_ADDR: 127.0.0.1:8080
     cap_drop: [ALL]
     security_opt:
       - no-new-privileges:true

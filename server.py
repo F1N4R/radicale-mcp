@@ -34,7 +34,7 @@ def build():
     allowed = sorted(set(os.environ["CALENDAR_ALLOWLIST"].split(",")))
     if not user or not password or not all(re.fullmatch(r"[a-zA-Z0-9_-]+", c) for c in allowed):
         raise ValueError("Invalid credentials or calendar IDs")
-    app = FastMCP("radicale-mcp")
+    app = FastMCP("radicale-mcp", host="127.0.0.1", port=8000, stateless_http=True, json_response=True)
 
     @contextmanager
     def calendar(cid):
@@ -144,4 +144,4 @@ def build():
 
 
 if __name__ == "__main__":
-    build().run(transport="stdio")
+    build().run(transport=os.getenv("MCP_TRANSPORT", "stdio"))

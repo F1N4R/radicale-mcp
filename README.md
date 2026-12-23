@@ -1,6 +1,6 @@
 # radicale-mcp
 
-Python-MCP-Server für Radicale über stdio. Der Tunnel-Client startet den Container bei Bedarf. Kein veröffentlichter Port.
+Python-MCP-Server für Radicale. Compose verwendet Streamable HTTP auf Loopback. Ohne MCP_TRANSPORT verwendet Python stdio. Kein veröffentlichter Port.
 
 ## Einrichtung auf dem Docker-Host
 
@@ -13,13 +13,16 @@ Python-MCP-Server für Radicale über stdio. Der Tunnel-Client startet den Conta
 
 ## OpenAI Secure MCP Tunnel
 
-Den [offiziellen Client](https://github.com/openai/tunnel-client/releases/latest) auf dem Host installieren. In den [Plattform-Einstellungen](https://platform.openai.com/) einen Tunnel erstellen. CONTROL_PLANE_API_KEY als geschützte Umgebungsvariable des Clients setzen. Den Schlüssel außerhalb der Compose-Datei und der .env halten. Den Beispielpfad und die ID ersetzen.
+Für Radicale einen eigenen Tunnel mit eigenem Runtime API Key (Tunnels Read und Use) anlegen. In der vorhandenen .env RADICALE_TUNNEL_ID und RADICALE_TUNNEL_KEY ergänzen. Keine Jotty-Werte übernehmen. Beide Felder vor dem Start ausfüllen.
 
-    tunnel-client init --sample sample_mcp_stdio_local --profile radicale --tunnel-id tunnel_DEINE_ID --mcp-command "docker compose -f /opt/radicale-mcp/compose.yaml run --rm -T mcp"
-    tunnel-client doctor --profile radicale --explain
-    tunnel-client run --profile radicale
+    docker compose --profile tunnel config --quiet
+    docker compose --profile tunnel up -d --build
+    docker compose --profile tunnel ps
+    docker compose --profile tunnel logs --tail=40 tunnel
 
-Der Client braucht Docker-Zugriff. In ChatGPT beim Anlegen der benutzerdefinierten MCP-Verbindung denselben Tunnel wählen. Siehe [OpenAI-Anleitung und Berechtigungen](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Zuerst list_calendars aufrufen, danach list_events für einen bekannten Testtermin. Nur der zweite Aufruf prüft die Verbindung zu Radicale.
+Der Tunnel teilt den Netzwerkbereich des MCP-Containers und erreicht http://127.0.0.1:8000/mcp ohne Portfreigabe oder Docker-Socket. Beide Dienste starten automatisch neu. Für Updates immer beide Dienste zusammen mit dem Profil aktualisieren. Ohne Tunnel genügt docker compose up -d mcp. Einen laufenden Tunnel mit docker compose --profile tunnel stop tunnel anhalten. Der Healthcheck prüft den TCP-Port, keine Kalenderrechte. Das [offizielle Image](https://github.com/openai/tunnel-client/blob/master/docs/deployment/docker.md) nutzt latest wie beim Jotty-Stack. Für reproduzierbare Deployments eine geprüfte Version festlegen.
+
+In ChatGPT beim Anlegen der benutzerdefinierten MCP-Verbindung denselben Tunnel wählen. Siehe [OpenAI-Anleitung und Berechtigungen](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Zuerst list_calendars aufrufen, danach list_events für einen bekannten Testtermin. Nur der zweite Aufruf prüft die Verbindung zu Radicale.
 
 ## Werkzeuge und Grenzen
 
