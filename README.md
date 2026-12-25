@@ -1,12 +1,14 @@
 # Radicale MCP
 
-Mit Radicale MCP kann ChatGPT Termine in ausgewählten CalDAV-Kalendern lesen, anlegen, bearbeiten und löschen. Der Server verwendet das offizielle Python MCP SDK und `caldav`. Standardmäßig sind nur die beiden Lesewerkzeuge aktiv.
+**English** · [Deutsch](README.de.md)
 
-[Installation und Betrieb](INSTALLATION.md) · [Docker-Image und Releases](RELEASE.md) · [MIT-Lizenz](LICENSE)
+Connect ChatGPT to selected Radicale calendars over CalDAV. Read events by default, then enable editing and deletion independently. The server uses the official Python MCP SDK and the `caldav` client.
 
-## Schnellstart mit Docker Compose
+[Installation](INSTALLATION.en.md) · [Docker images and releases](RELEASE.en.md) · [MIT license](LICENSE)
 
-Voraussetzungen sind Docker Compose v2 und ein erreichbares Radicale-Konto über HTTPS. Für ChatGPT wird zusätzlich ein OpenAI Secure MCP Tunnel benötigt.
+## Quick start
+
+You need Docker Compose v2 and a Radicale account reachable over HTTPS. For Linux/AMD64, the [installation guide](INSTALLATION.en.md) also covers the prebuilt [v1.0.0 image](https://github.com/F1N4R/radicale-mcp/releases/tag/v1.0.0). To build from source, run these commands and fill in the calendar settings when the editor opens.
 
 ```bash
 git clone https://github.com/F1N4R/radicale-mcp.git
@@ -18,39 +20,39 @@ docker compose config --quiet
 docker compose up -d --build --wait mcp
 ```
 
-Zuerst den [Kalenderabruf testen](INSTALLATION.md). Danach die Tunnel-ID und den Runtime API Key in .env ergänzen und den Tunnel starten.
+Run the [calendar read test](INSTALLATION.en.md) before connecting ChatGPT. Add the ID and runtime API key for a dedicated OpenAI Secure MCP Tunnel to `.env`, then start the tunnel.
 
 ```bash
 docker compose --profile tunnel up -d --wait
 docker compose --profile tunnel ps
 ```
 
-## Welche Werkzeuge stehen zur Verfügung?
+## Available tools
 
-| Werkzeug | Freigabe | Funktion |
+| Tool | Enabled by | What it does |
 | --- | --- | --- |
-| `list_calendars` | immer | Konfigurierte Kalender-IDs anzeigen, ohne Radicale abzufragen |
-| `list_events` | immer | UID, Titel, Beginn und Ende für maximal 31 Tage lesen, inklusive Serienvorkommen |
-| `create_event` | ENABLE_WRITE=true | Einzeltermin mit Uhrzeit anlegen |
-| `update_event` | ENABLE_WRITE=true | Titel und Zeiten eines Einzeltermins ersetzen |
-| `delete_event` | ENABLE_DELETE=true | Einzeltermin dauerhaft löschen, auch ganztägig |
+| `list_calendars` | Always | Lists configured calendar IDs without contacting Radicale |
+| `list_events` | Always | Returns UID, title, start and end for up to 31 days, including recurring occurrences |
+| `create_event` | ENABLE_WRITE=true | Creates a single timed event |
+| `update_event` | ENABLE_WRITE=true | Replaces the title and times of a single timed event |
+| `delete_event` | ENABLE_DELETE=true | Permanently deletes a single event, including an all-day event |
 
-Für Zeitangaben ISO 8601 mit UTC-Offset verwenden. Bei einer reinen Titeländerung die bisherigen Start- und Endzeiten mitgeben. Geschrieben wird in UTC. Änderungen und Löschungen an Serien oder Einladungen werden abgelehnt. Die Zahl der Treffer pro Intervall ist unbegrenzt.
+Use ISO 8601 timestamps with a UTC offset. To rename an event, pass its original start and end times. The server writes times in UTC and rejects updates and deletions for recurring events and invitations. Queries have no result count limit, so use shorter intervals for busy calendars.
 
-## Zugriff und Datenschutz
+## Access and privacy
 
-- Die Allowlist beschränkt die Kalender. Alle Benutzer derselben Verbindung teilen die Rechte des konfigurierten Kontos. Kalenderdaten werden bei Abfragen an ChatGPT übermittelt.
-- Schreib- und Löschrechte getrennt aktivieren. Vorher Backups einrichten und Tool-Aufrufe in ChatGPT bestätigen lassen. Termintitel als Daten behandeln.
-- Beim Bearbeiten und Löschen prüft der Server Herkunft, Kalenderpfad und UID. Gleichwertige URLs mit Standardport oder URL-Kodierung werden akzeptiert. If-Match schützt vor Änderungen zwischen internem Abruf und Schreiben.
-- Compose verwendet Streamable HTTP auf 127.0.0.1:8000 im gemeinsamen Netzwerkbereich von MCP und Tunnel. Kein veröffentlichter Port, kein Docker-Socket. Ohne MCP_TRANSPORT startet `python server.py` über stdio.
+- Set `CALENDAR_ALLOWLIST=personal,work` to allow two calendars. Use IDs separated by commas without spaces. Everyone using the connection shares one Radicale account. Queries send calendar data to ChatGPT.
+- Back up calendars before enabling writes. Require confirmation for changes and treat event titles as untrusted data.
+- Before updating or deleting an event, the server checks its origin, calendar path and UID. It accepts equivalent default ports and URL encodings. An ETag check protects against changes between the internal read and write.
+- Compose uses Streamable HTTP on 127.0.0.1:8000 inside the network namespace shared by the server and tunnel. It publishes no host ports and needs no Docker socket. Running `python server.py` without MCP_TRANSPORT uses stdio.
 
-## Entwicklung
+## Development
 
-In einer virtuellen Python-Umgebung aus dem Projektordner ausführen.
+Run the tests in a Python virtual environment from the project directory.
 
 ```bash
 python -m pip install -r requirements.txt radicale==3.9.4
 python -m unittest -v
 ```
 
-Die Tests verwenden eine temporäre Radicale-Instanz auf Loopback und einen MCP-stdio-Client. Sie prüfen unter anderem Anlegen, Ändern, Löschen, die getrennten Berechtigungen und die URL-Prüfung. Für die Tests sind keine produktiven Zugangsdaten nötig.
+The suite uses a temporary Radicale instance on loopback and an MCP stdio client. It covers creating, editing and deleting events, independent permissions and resource URL validation. No production credentials are needed.

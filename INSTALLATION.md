@@ -1,5 +1,7 @@
 # Radicale MCP mit Docker Compose installieren
 
+[English](INSTALLATION.en.md) · **Deutsch** · [Übersicht](README.de.md)
+
 Diese Anleitung richtet einen eigenen Stack auf einem Linux-Host ein. Radicale läuft bereits und ist aus Docker über HTTPS erreichbar. Du brauchst Git, Docker mit Compose v2 und für ChatGPT Zugriff auf Secure MCP Tunnel und benutzerdefinierte Apps.
 
 ## 1. Projekt vorbereiten
@@ -13,6 +15,8 @@ cp -n .env.example .env
 chmod 600 .env
 nano .env
 ```
+
+**Optional für Linux/AMD64** – Für das fertige Image in compose.yaml unter mcp `build: .` durch `image: ghcr.io/f1n4r/radicale-mcp:v1.0.0` ersetzen. In Abschnitt 3 statt des Build-Befehls zuerst `docker compose pull mcp` und dann `docker compose up -d --no-build --wait mcp` ausführen. Für spätere Image-Updates die [Versionsanleitung](RELEASE.md) verwenden.
 
 Bei einer bestehenden Installation direkt zu Abschnitt 5 springen. Die Datei .env bleibt auf dem Host.
 
@@ -86,7 +90,7 @@ docker compose --profile tunnel up -d --force-recreate --wait
 
 Zum Testen einen einzelnen Termin mit eindeutigem Titel anlegen, erneut abrufen, den Titel ändern und bei Bedarf genau diese UID löschen. Danach denselben Zeitraum kontrollieren.
 
-Für ein Quellcode-Update zuerst lokale Änderungen ansehen. Falls compose.yaml nur die beiden inzwischen übernommenen Tunnel-Optionen enthält, diese mit `git stash push -m tunnel-local -- compose.yaml` sichern. Weitere eigene Anpassungen separat abgleichen. Die .env bleibt unverändert.
+Nur für Installationen aus dem Quellcode gelten die nächsten Schritte. Für ein Quellcode-Update zuerst lokale Änderungen ansehen. Falls compose.yaml nur die beiden inzwischen übernommenen Tunnel-Optionen enthält, diese mit `git stash push -m tunnel-local -- compose.yaml` sichern. Weitere eigene Anpassungen separat abgleichen. Die .env bleibt unverändert.
 
 ```bash
 git diff -- compose.yaml
