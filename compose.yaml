@@ -36,6 +36,8 @@ services:
       CONTROL_PLANE_API_KEY: ${RADICALE_TUNNEL_KEY:-}
       CONTROL_PLANE_TUNNEL_ID: ${RADICALE_TUNNEL_ID:-}
       MCP_SERVER_URL: http://127.0.0.1:8000/mcp
+      MCP_OAUTH_DISCOVERY: "disabled"
+      MCP_STARTUP_WAIT_TIMEOUT: "60s"
       HEALTH_LISTEN_ADDR: 127.0.0.1:8080
     cap_drop: [ALL]
     security_opt:

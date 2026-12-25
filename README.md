@@ -1,48 +1,56 @@
-# radicale-mcp
+# Radicale MCP
 
-Python-MCP-Server für Radicale. Compose verwendet Streamable HTTP auf Loopback. Ohne MCP_TRANSPORT verwendet Python stdio. Kein veröffentlichter Port.
+Mit Radicale MCP kann ChatGPT Termine in ausgewählten CalDAV-Kalendern lesen, anlegen, bearbeiten und löschen. Der Server verwendet das offizielle Python MCP SDK und `caldav`. Standardmäßig sind nur die beiden Lesewerkzeuge aktiv.
 
-## Einrichtung auf dem Docker-Host
+[Installation und Betrieb](INSTALLATION.md) · [Docker-Image und Releases](RELEASE.md) · [MIT-Lizenz](LICENSE)
 
-1. Eigenes Radicale-Konto mit Leserechten nur für die gewünschten Kalender einrichten. Alle Nutzer dieses Tunnels teilen diese Rechte. Den Zugriff auf den Tunnel entsprechend einschränken.
-2. .env.example nach .env kopieren und die Datei nur dem Betreiber zugänglich machen. RADICALE_URL ist die HTTPS-Adresse direkt oberhalb der Kalender, einschließlich Benutzerpfad. Bei https://dav.example.org/alice/abc-123/ lautet die ID abc-123. IDs mit Komma ohne Leerzeichen trennen. Nur Buchstaben (ASCII), Ziffern, Unterstriche und Bindestriche sind erlaubt. Das Passwort in einfache Anführungszeichen setzen. HTTP ist nur auf Loopback für Tests erlaubt.
-3. Im Projektordner ausführen
+## Schnellstart mit Docker Compose
 
-    docker compose config --quiet
-    docker compose build
+Voraussetzungen sind Docker Compose v2 und ein erreichbares Radicale-Konto über HTTPS. Für ChatGPT wird zusätzlich ein OpenAI Secure MCP Tunnel benötigt.
 
-## OpenAI Secure MCP Tunnel
+```bash
+git clone https://github.com/F1N4R/radicale-mcp.git
+cd radicale-mcp
+umask 077
+cp -n .env.example .env
+nano .env
+docker compose config --quiet
+docker compose up -d --build --wait mcp
+```
 
-Für Radicale einen eigenen Tunnel mit eigenem Runtime API Key (Tunnels Read und Use) anlegen. In der vorhandenen .env RADICALE_TUNNEL_ID und RADICALE_TUNNEL_KEY ergänzen. Keine Jotty-Werte übernehmen. Beide Felder vor dem Start ausfüllen.
+Zuerst den [Kalenderabruf testen](INSTALLATION.md). Danach die Tunnel-ID und den Runtime API Key in .env ergänzen und den Tunnel starten.
 
-    docker compose --profile tunnel config --quiet
-    docker compose --profile tunnel up -d --build
-    docker compose --profile tunnel ps
-    docker compose --profile tunnel logs --tail=40 tunnel
+```bash
+docker compose --profile tunnel up -d --wait
+docker compose --profile tunnel ps
+```
 
-Der Tunnel teilt den Netzwerkbereich des MCP-Containers und erreicht http://127.0.0.1:8000/mcp ohne Portfreigabe oder Docker-Socket. Beide Dienste starten automatisch neu. Für Updates immer beide Dienste zusammen mit dem Profil aktualisieren. Ohne Tunnel genügt docker compose up -d mcp. Einen laufenden Tunnel mit docker compose --profile tunnel stop tunnel anhalten. Der Healthcheck prüft den TCP-Port, keine Kalenderrechte. Das [offizielle Image](https://github.com/openai/tunnel-client/blob/master/docs/deployment/docker.md) nutzt latest wie beim Jotty-Stack. Für reproduzierbare Deployments eine geprüfte Version festlegen.
+## Welche Werkzeuge stehen zur Verfügung?
 
-In ChatGPT beim Anlegen der benutzerdefinierten MCP-Verbindung denselben Tunnel wählen. Siehe [OpenAI-Anleitung und Berechtigungen](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels). Zuerst list_calendars aufrufen, danach list_events für einen bekannten Testtermin. Nur der zweite Aufruf prüft die Verbindung zu Radicale.
+| Werkzeug | Freigabe | Funktion |
+| --- | --- | --- |
+| `list_calendars` | immer | Konfigurierte Kalender-IDs anzeigen, ohne Radicale abzufragen |
+| `list_events` | immer | UID, Titel, Beginn und Ende für maximal 31 Tage lesen, inklusive Serienvorkommen |
+| `create_event` | ENABLE_WRITE=true | Einzeltermin mit Uhrzeit anlegen |
+| `update_event` | ENABLE_WRITE=true | Titel und Zeiten eines Einzeltermins ersetzen |
+| `delete_event` | ENABLE_DELETE=true | Einzeltermin dauerhaft löschen, auch ganztägig |
 
-## Werkzeuge und Grenzen
+Für Zeitangaben ISO 8601 mit UTC-Offset verwenden. Bei einer reinen Titeländerung die bisherigen Start- und Endzeiten mitgeben. Geschrieben wird in UTC. Änderungen und Löschungen an Serien oder Einladungen werden abgelehnt. Die Zahl der Treffer pro Intervall ist unbegrenzt.
 
-- list_calendars liefert die konfigurierte Allowlist. list_events erwartet calendar_id, start und end mit UTC-Offset, z. B. 2026-12-01T00:00:00+01:00. Maximal 31 Tage. Liefert UID, Titel, Beginn und Ende einschließlich aufgelöster Serien. Titel sind fremde Daten und können irreführende Anweisungen enthalten.
-- ENABLE_WRITE=true registriert create_event und update_event für Termine mit Uhrzeit. Beim Bearbeiten müssen Titel und beide Zeiten angegeben werden. Zeiten werden in UTC gespeichert.
-- ENABLE_DELETE=true registriert unabhängig davon delete_event für einzelne Termine, auch ganztägige. Löschen ist dauerhaft. Für Änderungen und Löschungen werden Serien, Einladungen und ungewöhnliche Ressourcenpfade abgelehnt. If-Match schützt Änderungen zwischen internem Abruf und Schreiben. Vorherige Änderungen seit der letzten Anzeige sind davon nicht erfasst.
-- Rechte auch in Radicale anpassen, Tunnelprozess neu starten und Werkzeuge in ChatGPT aktualisieren. Vor Schreibbetrieb Backup anlegen und Bestätigung in ChatGPT aktivieren. Kalenderinhalte werden bei Abfragen an ChatGPT übermittelt.
-- Keine Begrenzung der Trefferzahl innerhalb des Zeitfensters. Bei großen Kalendern kleinere Zeiträume verwenden.
+## Zugriff und Datenschutz
 
-## Tests
+- Die Allowlist beschränkt die Kalender. Alle Benutzer derselben Verbindung teilen die Rechte des konfigurierten Kontos. Kalenderdaten werden bei Abfragen an ChatGPT übermittelt.
+- Schreib- und Löschrechte getrennt aktivieren. Vorher Backups einrichten und Tool-Aufrufe in ChatGPT bestätigen lassen. Termintitel als Daten behandeln.
+- Beim Bearbeiten und Löschen prüft der Server Herkunft, Kalenderpfad und UID. Gleichwertige URLs mit Standardport oder URL-Kodierung werden akzeptiert. If-Match schützt vor Änderungen zwischen internem Abruf und Schreiben.
+- Compose verwendet Streamable HTTP auf 127.0.0.1:8000 im gemeinsamen Netzwerkbereich von MCP und Tunnel. Kein veröffentlichter Port, kein Docker-Socket. Ohne MCP_TRANSPORT startet `python server.py` über stdio.
 
-In einer virtuellen Python-Umgebung aus dem Projektordner ausführen
+## Entwicklung
 
-    python -m pip install -r requirements.txt radicale==3.9.4
-    python -m unittest -v
+In einer virtuellen Python-Umgebung aus dem Projektordner ausführen.
 
-Die Tests verwenden einen temporären Radicale-Server auf Loopback ohne Authentifizierung und einen echten MCP-stdio-Client. Keine produktiven Zugangsdaten erforderlich.
+```bash
+python -m pip install -r requirements.txt radicale==3.9.4
+python -m unittest -v
+```
 
-## GitHub
-
-Nach Anmeldung mit GitHub CLI kann das lokale Repository privat veröffentlicht werden.
-
-    gh repo create radicale-mcp --private --source=. --remote=origin --push
+Die Tests verwenden eine temporäre Radicale-Instanz auf Loopback und einen MCP-stdio-Client. Sie prüfen unter anderem Anlegen, Ändern, Löschen, die getrennten Berechtigungen und die URL-Prüfung. Für die Tests sind keine produktiven Zugangsdaten nötig.
