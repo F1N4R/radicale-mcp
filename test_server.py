@@ -79,3 +79,24 @@ class Integration(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(all(t.annotations.readOnlyHint for t in tools))
             result = await session.call_tool("list_calendars", {})
             self.assertEqual(result.structuredContent["result"], ["home"])
+
+class ResourcePaths(unittest.TestCase):
+    def test_equivalent_urls(self):
+        from server import event_url
+        base = "https://dav.example/test@example.org/personal/"
+        for href in ["https://DAV.example:443/test%40example.org/personal/item.ics",
+                     "/test@example.org/personal/item.ics", "item.ics"]:
+            with self.subTest(href=href):
+                self.assertEqual(event_url(base, href), base + "item.ics")
+
+    def test_reject_other_resources(self):
+        from server import event_url, ResourceError
+        base = "https://dav.example/u/personal/"
+        for href in ["https://other.example/u/personal/x.ics",
+                     "http://dav.example/u/personal/x.ics",
+                     "https://dav.example:444/u/personal/x.ics",
+                     "//dav.example/u/personal/x.ics", "/u/work/x.ics",
+                     "/u/personal2/x.ics", "../x.ics", "a%2fb.ics",
+                     "%2e%2e/x.ics", "%252f.ics", "x.ics?foo", "a.ics#x"]:
+            with self.subTest(href=href), self.assertRaises(ResourceError):
+                event_url(base, href)

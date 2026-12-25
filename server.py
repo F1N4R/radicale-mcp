@@ -4,13 +4,46 @@ import os
 import re
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import caldav
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 READ = ToolAnnotations(readOnlyHint=True)
+
+
+class ResourceError(ValueError):
+    """Safe diagnostic without calendar data or URLs."""
+
+
+def event_url(calendar_url, href):
+    """Accept equivalent DAV hrefs but send requests only to the configured collection."""
+    base = urlsplit(calendar_url)
+    target = urlsplit(href)
+    default = {"https": 443, "http": 80}[base.scheme]
+    if target.scheme or target.netloc:
+        if (target.scheme != base.scheme or target.hostname != base.hostname
+                or target.username is not None
+                or (target.port if target.port is not None else default)
+                != (base.port if base.port is not None else default)):
+            raise ResourceError("Unexpected CalDAV origin")
+    if "?" in href or "#" in href or href.startswith("//"):
+        raise ResourceError("Unexpected CalDAV resource URL")
+
+    def segments(path):
+        parts = [unquote(s, errors="strict") for s in path.split("/")]
+        if any(s in (".", "..") or re.search(r"[/\\%\x00-\x1f]", s) for s in parts):
+            raise ResourceError("Unsafe CalDAV path")
+        return parts
+
+    parts = segments(target.path)
+    if len(parts) > 1 and parts[:-1] != segments(base.path.rstrip("/")):
+        raise ResourceError("CalDAV resource outside configured calendar")
+    filename = parts[-1]
+    if not re.fullmatch(r"[a-zA-Z0-9._@+-]+[.]ics", filename):
+        raise ResourceError("Unsupported CalDAV resource name")
+    return calendar_url.rstrip("/") + "/" + filename
 
 
 def interval(start: datetime, end: datetime):
@@ -45,6 +78,8 @@ def build():
                                   timeout=15, require_tls=not local,
                                   enable_rfc6764=False) as client:
                 yield client.calendar(url=base + cid + "/")
+        except ResourceError:
+            raise
         except Exception:
             raise ValueError("CalDAV operation failed") from None
 
@@ -74,11 +109,7 @@ def build():
     def existing(cal, uid):
         if not re.fullmatch(r"[a-zA-Z0-9._@+-]{1,255}", uid):
             raise ValueError()
-        target = str(cal.event_by_uid(uid).url)
-        prefix = str(cal.url).rstrip("/") + "/"
-        if not target.startswith(prefix) or not re.fullmatch(
-                r"[a-zA-Z0-9._@+-]+[.]ics", target[len(prefix):]):
-            raise ValueError()
+        target = event_url(str(cal.url), str(cal.event_by_uid(uid).url))
         response = cal.client.request(target)
         data = Calendar.from_ical(response.raw)
         events = data.walk("VEVENT")
